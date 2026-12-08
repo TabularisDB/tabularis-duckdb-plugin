@@ -6,7 +6,8 @@ edition = "2021"
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-duckdb = { version = "1.20000", features = ["bundled", "json", "parquet"] }
+duckdb = { version = "=1.20001.0", features = ["bundled", "json", "parquet"] }
 log = "0.4"
 base64 = "0.22"
 chrono = "0.4"
+sha2 = "0.11"

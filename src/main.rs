@@ -1,3 +1,5 @@
+mod motherduck;
+
 use base64::Engine;
 use duckdb::{
     types::{TimeUnit, Value},
@@ -22,21 +24,64 @@ fn open_connection(db_path: &str) -> Result<Connection, String> {
     Connection::open_with_flags(db_path, config).map_err(|e| e.to_string())
 }
 
+#[derive(Hash, Eq, PartialEq)]
+enum ConnectionKey {
+    Local(String),
+    MotherDuck {
+        id: String,
+        catalog: String,
+        token_hash: [u8; 32],
+    },
+}
+
 fn get_or_create_connection<'a>(
-    connections: &'a mut HashMap<String, Connection>,
-    db_path: &str,
+    connections: &'a mut HashMap<ConnectionKey, Connection>,
+    params: &JsonValue,
+    test_connection: bool,
 ) -> Result<&'a mut Connection, String> {
-    if !connections.contains_key(db_path) {
-        let conn = open_connection(db_path)?;
-        connections.insert(db_path.to_string(), conn);
+    use sha2::{Digest, Sha256};
+    use std::collections::hash_map::Entry;
+
+    let path = params["database"].as_str().unwrap_or(":memory:");
+    let cloud = params["host"]
+        .as_str()
+        .and_then(|host| host.strip_prefix("md:"));
+    let token = params["password"].as_str().unwrap_or("");
+    let key = if let Some(catalog) = cloud {
+        ConnectionKey::MotherDuck {
+            id: params["connection_id"].as_str().unwrap_or("").to_owned(),
+            catalog: catalog.to_owned(),
+            token_hash: Sha256::digest(token.as_bytes()).into(),
+        }
+    } else {
+        if path.to_ascii_lowercase().starts_with("md:")
+            || path.to_ascii_lowercase().starts_with("motherduck:")
+        {
+            return Err("Use Connect to MotherDuck on the Connections page.".into());
+        }
+        ConnectionKey::Local(path.to_owned())
+    };
+    // A remote connection test must authenticate again even if the host has
+    // already used this token. A cached session could outlive a revoked token.
+    if cloud.is_some() && test_connection {
+        connections.remove(&key);
     }
-    Ok(connections.get_mut(db_path).unwrap())
+    match connections.entry(key) {
+        Entry::Occupied(entry) => Ok(entry.into_mut()),
+        Entry::Vacant(entry) => {
+            let conn = match cloud {
+                Some(catalog) => motherduck::open(catalog, token)?,
+                None => open_connection(path)?,
+            };
+            Ok(entry.insert(conn))
+        }
+    }
 }
 
 fn main() {
     let stdin = io::stdin();
     let mut stdout = io::stdout();
-    let mut connections: HashMap<String, Connection> = HashMap::new();
+    let mut connections = HashMap::new();
 
     for line in stdin.lock().lines() {
         let line = match line {
@@ -70,12 +115,13 @@ fn main() {
 
         let params = &req["params"];
 
-        let db_path = params
-            .get("params")
-            .and_then(|p| p.get("database"))
-            .and_then(|d| d.as_str())
-            .unwrap_or(":memory:")
-            .to_string();
+        if method == "extension" {
+            match motherduck::import(params) {
+                Ok(result) => send_success(&mut stdout, id, result),
+                Err(message) => send_error(&mut stdout, id, -32000, &message),
+            }
+            continue;
+        }
 
         let schema = params
             .get("schema")
@@ -83,7 +129,11 @@ fn main() {
             .unwrap_or("main")
             .to_string();
 
-        let conn = match get_or_create_connection(&mut connections, &db_path) {
+        let conn = match get_or_create_connection(
+            &mut connections,
+            &params["params"],
+            method == "test_connection",
+        ) {
             Ok(c) => c,
             Err(e) => {
                 send_error(
@@ -758,7 +808,7 @@ fn get_tables(conn: &Connection, schema: &str) -> Result<JsonValue, String> {
                ON dt.database_name = t.table_catalog \
               AND dt.schema_name = t.table_schema \
               AND dt.table_name = t.table_name \
-             WHERE t.table_schema = ? AND t.table_type = 'BASE TABLE' \
+             WHERE t.table_catalog = current_database() AND t.table_schema = ? AND t.table_type = 'BASE TABLE' \
              ORDER BY t.table_name",
         )
         .map_err(|e| e.to_string())?;
@@ -792,7 +842,7 @@ fn get_primary_keys(
     let Ok(mut stmt) = conn.prepare(
         "SELECT unnest(constraint_column_names) AS pk_col \
          FROM duckdb_constraints() \
-         WHERE table_name = ? AND constraint_type = 'PRIMARY KEY' AND schema_name = ?",
+         WHERE database_name = current_database() AND table_name = ? AND constraint_type = 'PRIMARY KEY' AND schema_name = ?",
     ) else {
         return set;
     };
@@ -815,7 +865,7 @@ fn get_all_primary_keys(
     // First, get all table names in the schema
     let Ok(mut table_stmt) = conn.prepare(
         "SELECT table_name FROM information_schema.tables \
-         WHERE table_schema = ? AND table_type = 'BASE TABLE'",
+         WHERE table_catalog = current_database() AND table_schema = ? AND table_type = 'BASE TABLE'",
     ) else {
         return result;
     };
@@ -845,7 +895,7 @@ fn get_columns(conn: &Connection, table_name: &str, schema: &str) -> Result<Json
               AND dc.schema_name = c.table_schema \
               AND dc.table_name = c.table_name \
               AND dc.column_name = c.column_name \
-             WHERE c.table_name = ? AND c.table_schema = ? \
+             WHERE c.table_catalog = current_database() AND c.table_name = ? AND c.table_schema = ? \
              ORDER BY c.ordinal_position",
         )
         .map_err(|e| e.to_string())?;
@@ -901,7 +951,7 @@ fn get_foreign_keys(
                 unnest(referenced_column_names) as ref_column, \
                 constraint_name as name \
              FROM duckdb_constraints() \
-             WHERE table_name = ? AND constraint_type = 'FOREIGN KEY' AND schema_name = ?",
+             WHERE database_name = current_database() AND table_name = ? AND constraint_type = 'FOREIGN KEY' AND schema_name = ?",
         )
         .map_err(|e| e.to_string())?;
 
@@ -932,7 +982,7 @@ fn get_indexes(conn: &Connection, table_name: &str, schema: &str) -> Result<Json
     let mut stmt = match conn.prepare(
         "SELECT index_name, unnest(expressions) as col_expr, is_unique, is_primary \
          FROM duckdb_indexes() \
-         WHERE table_name = ? AND schema_name = ?",
+         WHERE database_name = current_database() AND table_name = ? AND schema_name = ?",
     ) {
         Ok(s) => s,
         Err(_) => return Ok(json!([])),
@@ -998,7 +1048,7 @@ fn get_view_definition(conn: &Connection, view_name: &str, schema: &str) -> Resu
         .prepare(
             "SELECT view_definition \
              FROM information_schema.views \
-             WHERE table_name = ? AND table_schema = ?",
+             WHERE table_catalog = current_database() AND table_name = ? AND table_schema = ?",
         )
         .map_err(|e| e.to_string())?;
 
@@ -1244,7 +1294,7 @@ fn get_all_columns_batch(conn: &Connection, schema: &str) -> Result<JsonValue, S
               AND dc.schema_name = c.table_schema \
               AND dc.table_name = c.table_name \
               AND dc.column_name = c.column_name \
-             WHERE c.table_schema = ? \
+             WHERE c.table_catalog = current_database() AND c.table_schema = ? \
              ORDER BY c.table_name, c.ordinal_position",
         )
         .map_err(|e| e.to_string())?;
@@ -1297,7 +1347,7 @@ fn get_all_foreign_keys_batch(conn: &Connection, schema: &str) -> Result<JsonVal
                 unnest(referenced_column_names) as ref_column, \
                 constraint_name as name \
              FROM duckdb_constraints() \
-             WHERE constraint_type = 'FOREIGN KEY' AND schema_name = ?",
+             WHERE database_name = current_database() AND constraint_type = 'FOREIGN KEY' AND schema_name = ?",
         )
         .map_err(|e| e.to_string())?;
 
@@ -1450,6 +1500,25 @@ fn duckdb_value_to_json(val: Value) -> JsonValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn metadata_uses_the_selected_catalog() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE example (local_col INT PRIMARY KEY);
+            ATTACH ':memory:' AS cloud;
+            CREATE TABLE cloud.example (cloud_col VARCHAR);
+            CREATE TABLE cloud.cloud_only (id INT);
+            USE cloud;",
+        )
+        .unwrap();
+        let tables = get_tables(&conn, "main").unwrap();
+        assert_eq!(tables.as_array().unwrap().len(), 2);
+        let columns = get_columns(&conn, "example", "main").unwrap();
+        assert_eq!(columns.as_array().unwrap().len(), 1);
+        assert_eq!(columns[0]["name"], "cloud_col");
+        assert!(get_primary_keys(&conn, "example", "main").is_empty());
+    }
 
     #[test]
     fn date_values_are_iso_dates_and_null_stays_null() {

@@ -135,7 +135,7 @@ jobs:
         run: |
           mkdir staging
           cp target/${{ matrix.target }}/release/${{ env.BINARY_NAME }} staging/
-          cp .tabularium staging/
+          cp -r .tabularium ui staging/
           cd staging && zip -r ../duckdb-plugin-${{ matrix.platform }}.zip .
 
       - name: Package (windows)
@@ -145,6 +145,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path staging
           Copy-Item "target\${{ matrix.target }}\release\${{ env.BINARY_NAME }}.exe" staging\
           Copy-Item ".tabularium" staging\
+          Copy-Item -Recurse "ui" staging\
           Compress-Archive -Path "staging\*" -DestinationPath "duckdb-plugin-${{ matrix.platform }}.zip"
 
       - name: Upload artifact

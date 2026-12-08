@@ -25,13 +25,14 @@
 
 A [DuckDB](https://duckdb.org/) plugin for [Tabularis](https://github.com/debba/tabularis), the lightweight database management tool.
 
-This plugin enables Tabularis to work with DuckDB databases — both file-based and in-memory — providing full schema inspection, CRUD operations, view management, and DDL generation through a JSON-RPC 2.0 over stdio interface.
+This plugin enables Tabularis to work with DuckDB databases — local files, in-memory databases, and MotherDuck — providing full schema inspection, CRUD operations, view management, and DDL generation through a JSON-RPC 2.0 over stdio interface.
 
 **Discord** - [Join our discord server](https://discord.com/invite/K2hmhfHRSt) and chat with the maintainers.
 
 ## Table of Contents
 
 - [Features](#features)
+- [Connect to MotherDuck](#connect-to-motherduck)
 - [Supported DuckDB Data Types](#supported-duckdb-data-types)
 - [Installation](#installation)
   - [Automatic (via Tabularis)](#automatic-via-tabularis)
@@ -55,8 +56,14 @@ This plugin enables Tabularis to work with DuckDB databases — both file-based 
 - **Schema Snapshot** — Fetch full schema metadata (tables, columns, foreign keys) in a single call.
 - **BLOB Support** — Handle binary data with base64 encoding and file reference wire formats.
 - **Complex Types** — Full support for DuckDB-specific types: LIST, MAP, STRUCT, UNION, ENUM, and more.
-- **Bundled DuckDB** — Statically embeds DuckDB; no external dependencies required at runtime.
+- **Bundled DuckDB** — Statically embeds the local DuckDB engine.
 - **Cross-platform** — Pre-built binaries for Linux (x86_64, aarch64), macOS (x86_64, aarch64), and Windows (x86_64).
+
+## Connect to MotherDuck
+
+After enabling the plugin, go to **Connections → Connect to MotherDuck** in Tabularis 0.35.0 or later. Enter a connection name, your [MotherDuck access token](https://motherduck.com/docs/key-tasks/authenticating-and-connecting-to-motherduck/authenticating-to-motherduck/), and optionally the remote database name. Leave the database blank to use the account default. **Connect and save** opens the remote database before Tabularis saves the connection. Tabularis keeps the token in its credential store. The first connection requires network access to download the matching signed DuckDB extension.
+
+To open a local file or start an in-memory database, use **Add Connection → DuckDB**.
 
 ## Supported DuckDB Data Types
 
@@ -78,9 +85,9 @@ If your version of Tabularis supports plugin management, the DuckDB plugin can b
 
 ### Manual Installation
 
-1. Download the latest release for your platform from the [Releases page](https://github.com/debba/tabularis-plugin-duckdb/releases).
+1. Download the latest release for your platform from the [Releases page](https://github.com/TabularisDB/tabularis-duckdb-plugin/releases).
 2. Extract the archive.
-3. Copy `tabularis-duckdb-plugin` (or `tabularis-duckdb-plugin.exe` on Windows) and `.tabularium` into the Tabularis plugins directory:
+3. Copy `tabularis-duckdb-plugin` (or `tabularis-duckdb-plugin.exe` on Windows), `.tabularium`, and the `ui/` folder into the Tabularis plugins directory:
 
    | OS | Plugins Directory |
    |---|---|
@@ -98,7 +105,7 @@ The plugin is a standalone Rust binary that communicates with Tabularis through 
 2. Requests are sent as newline-delimited JSON-RPC messages to the plugin's `stdin`.
 3. Responses are written to `stdout` in the same format.
 
-This architecture keeps the plugin fully isolated — no shared memory, no network ports, no external dependencies.
+Local database operations run inside the plugin process. MotherDuck connections use the signed MotherDuck extension over the network.
 
 ## Supported Operations
 
@@ -173,10 +180,16 @@ cargo run --bin test
 cargo run --bin test_plugin
 ```
 
+To run the read-only MotherDuck integration test, export a test account token as `MOTHERDUCK_TOKEN` and run:
+
+```bash
+cargo test --locked opens_a_real_remote_catalog -- --ignored
+```
+
 ### Tech Stack
 
 - **Language:** Rust (edition 2021)
-- **Database:** [DuckDB](https://duckdb.org/) v1.1.1 (bundled/statically linked)
+- **Database:** [DuckDB](https://duckdb.org/) v2.0.1 (bundled/statically linked)
 - **Serialization:** serde + serde_json
 - **Protocol:** JSON-RPC 2.0 over stdio
 

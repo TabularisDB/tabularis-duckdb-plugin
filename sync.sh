@@ -53,6 +53,7 @@ mkdir -p "$dest_dir"
 
 # Copy manifest
 cp "$manifest" "$dest_dir/.tabularium"
+cp -R "$plugin_src/ui" "$dest_dir/"
 echo "  Copied .tabularium"
 
 # Find and copy the compiled executable

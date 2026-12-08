@@ -3,13 +3,20 @@
   "name": "DuckDB",
   "version": "0.3.0",
   "kind": "driver",
-  "description": "DuckDB local database",
+  "description": "Local DuckDB and MotherDuck databases",
   "icon": "https://raw.githubusercontent.com/TabularisDB/tabularis-duckdb-plugin/main/duckdb-logo.png",
   "engine": "duckdb",
   "paradigms": [
     "sql"
   ],
   "executable": "tabularis-duckdb-plugin",
+  "ui_extensions": [
+    {
+      "slot": "connections.actions",
+      "module": "ui/motherduck.js",
+      "api_version": "0.4.1"
+    }
+  ],
   "capabilities": {
     "schemas": false,
     "views": true,
