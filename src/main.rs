@@ -777,24 +777,6 @@ fn decode_blob_wire_format(value: &str, max_size: u64) -> Option<Vec<u8>> {
         .ok()
 }
 
-fn extract_order_by(query: &str) -> String {
-    let upper = query.to_uppercase();
-    if let Some(pos) = upper.rfind("ORDER BY") {
-        query[pos..].trim().to_string()
-    } else {
-        String::new()
-    }
-}
-
-fn remove_order_by(query: &str) -> String {
-    let upper = query.to_uppercase();
-    if let Some(pos) = upper.rfind("ORDER BY") {
-        query[..pos].trim().to_string()
-    } else {
-        query.to_string()
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Schema inspection
 // ---------------------------------------------------------------------------
@@ -1120,26 +1102,13 @@ fn execute_query(
     // SELECT with pagination — LIMIT +1 trick (no COUNT query)
     if let Some(l) = limit {
         let page = if page == 0 { 1 } else { page };
-        let offset = (page - 1) * l;
-
-        let order_by = extract_order_by(query);
-        let paginated_query = if !order_by.is_empty() {
-            let inner = remove_order_by(query);
-            format!(
-                "SELECT * FROM ({}) AS __page_subq__ {} LIMIT {} OFFSET {}",
-                inner,
-                order_by,
-                l + 1,
-                offset
-            )
-        } else {
-            format!(
-                "SELECT * FROM ({}) AS __page_subq__ LIMIT {} OFFSET {}",
-                query,
-                l + 1,
-                offset
-            )
-        };
+        let offset = u64::from(page - 1) * u64::from(l);
+        let fetch = u64::from(l) + 1;
+        // Keep ORDER BY in its original scope: it may reference a table alias,
+        // an unprojected column, or a window expression inside a nested SELECT.
+        let inner = query.trim_end().trim_end_matches(';');
+        let paginated_query =
+            format!("SELECT * FROM (\n{inner}\n) AS __page_subq__ LIMIT {fetch} OFFSET {offset}");
 
         let (columns, mut rows_data) = run_select(conn, &paginated_query)?;
         let has_more = rows_data.len() > l as usize;
@@ -1500,6 +1469,19 @@ fn duckdb_value_to_json(val: Value) -> JsonValue {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pagination_keeps_qualified_sort_keys_in_the_original_query() {
+        let conn = Connection::open_in_memory().unwrap();
+        let sql = "SELECT w.city FROM (VALUES ('Roma', 22), ('Torino', 16), ('Milano', 18))
+                   AS w(city, temp_c) ORDER BY w.temp_c;";
+        let first = execute_query(&conn, sql, Some(2), 1).unwrap();
+        assert_eq!(first["rows"], json!([["Torino"], ["Milano"]]));
+        assert_eq!(first["has_more"], true);
+        let second = execute_query(&conn, sql, Some(2), 2).unwrap();
+        assert_eq!(second["rows"], json!([["Roma"]]));
+        assert_eq!(second["has_more"], false);
+    }
 
     #[test]
     fn metadata_uses_the_selected_catalog() {

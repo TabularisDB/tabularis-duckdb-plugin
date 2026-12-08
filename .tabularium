@@ -1,7 +1,8 @@
 {
   "id": "duckdb",
   "name": "DuckDB",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "min_runtime_version": "0.36.0",
   "kind": "driver",
   "description": "Local DuckDB and MotherDuck databases",
   "icon": "https://raw.githubusercontent.com/TabularisDB/tabularis-duckdb-plugin/main/duckdb-logo.png",
