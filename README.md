@@ -61,7 +61,7 @@ This plugin enables Tabularis to work with DuckDB databases — local files, in-
 
 ## Connect to MotherDuck
 
-After enabling the plugin, go to **Connections → Connect to MotherDuck** in Tabularis 0.35.0 or later. Enter a connection name, your [MotherDuck access token](https://motherduck.com/docs/key-tasks/authenticating-and-connecting-to-motherduck/authenticating-to-motherduck/), and optionally the remote database name. Leave the database blank to use the account default. **Connect and save** opens the remote database before Tabularis saves the connection. Tabularis keeps the token in its credential store. The first connection requires network access to download the matching signed DuckDB extension.
+After enabling the plugin, open **Connections → Add Connection → DuckDB**, then choose **Connect to MotherDuck**. This option requires a Tabularis host with support for the `connection-modal.actions` slot. Enter a connection name, your [MotherDuck access token](https://motherduck.com/docs/key-tasks/authenticating-and-connecting-to-motherduck/authenticating-to-motherduck/), and optionally the remote database name. Leave the database blank to use the account default. **Connect and save** opens the remote database before Tabularis saves the connection. Tabularis keeps the token in its credential store. The first connection requires network access to download the matching signed DuckDB extension.
 
 To open a local file or start an in-memory database, use **Add Connection → DuckDB**.
 

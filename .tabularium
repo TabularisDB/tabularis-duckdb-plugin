@@ -12,7 +12,7 @@
   "executable": "tabularis-duckdb-plugin",
   "ui_extensions": [
     {
-      "slot": "connections.actions",
+      "slot": "connection-modal.actions",
       "module": "ui/motherduck.js",
       "api_version": "0.4.1"
     }

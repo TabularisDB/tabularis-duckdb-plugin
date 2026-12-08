@@ -57,7 +57,7 @@ fn get_or_create_connection<'a>(
         if path.to_ascii_lowercase().starts_with("md:")
             || path.to_ascii_lowercase().starts_with("motherduck:")
         {
-            return Err("Use Connect to MotherDuck on the Connections page.".into());
+            return Err("Choose Add Connection → DuckDB → Connect to MotherDuck.".into());
         }
         ConnectionKey::Local(path.to_owned())
     };

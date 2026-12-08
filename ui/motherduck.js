@@ -4,7 +4,7 @@ var __tabularis_plugin__ = (() => {
     const {usePluginAccount, usePluginModal} = __TABULARIS_API__;
     const buttonClass = "px-3 py-2 rounded-md border border-strong bg-base text-sm text-primary";
 
-    function ConnectionForm({onSaved}) {
+    function ConnectionForm({onSaved, connectionName}) {
         const account = usePluginAccount("duckdb");
         const {closeModal} = usePluginModal();
         const [busy, setBusy] = React.useState(false);
@@ -50,7 +50,7 @@ var __tabularis_plugin__ = (() => {
             },
             style: {display: "grid", gap: 12},
         },
-            field("Connection name", "name", {required: true, defaultValue: "MotherDuck", maxLength: 256}),
+            field("Connection name", "name", {required: true, defaultValue: connectionName || "MotherDuck", maxLength: 256}),
             field("Database (optional)", "database", {placeholder: "Account default", spellCheck: false}),
             field("MotherDuck access token", "token", {type: "password", required: true, autoComplete: "off", spellCheck: false}),
             error && h("p", {role: "alert", className: "text-accent-error"}, error),
@@ -65,7 +65,10 @@ var __tabularis_plugin__ = (() => {
             onClick: () => openModal({
                 title: "Connect to MotherDuck",
                 size: "sm",
-                content: h(ConnectionForm, {onSaved: context.onConnectionCreated}),
+                content: h(ConnectionForm, {
+                    connectionName: context.connectionName,
+                    onSaved: context.onConnectionCreated,
+                }),
             }),
         }, "Connect to MotherDuck");
     };
