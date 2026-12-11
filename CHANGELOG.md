@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] - 2026-12-11
+
+### Bug Fixes
+
+- *(deps)* Ship patched Rust dependencies (#23) by @debba in [#23](https://github.com/TabularisDB/tabularis-duckdb-plugin/pull/23)
+
+### Features
+
+- Connect to MotherDuck from Tabularis (#28) by @debba in [#28](https://github.com/TabularisDB/tabularis-duckdb-plugin/pull/28)
 ## [0.3.0] - 2026-11-10
 
 ### Features
